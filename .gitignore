@@ -1,0 +1,11 @@
+bin/
+obj/
+data/
+*.db*
+*.user
+.env
+.vs/
+artifacts/
+TestResults/
+playwright-report/
+node_modules/
