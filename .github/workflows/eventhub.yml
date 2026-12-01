@@ -64,7 +64,7 @@ jobs:
   walkthrough:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -77,7 +77,8 @@ jobs:
       - name: Install capture tools
         run: |
           npm install --no-save playwright@1.56.1
-          npx playwright install --with-deps chromium
+          google-chrome --version
+          sudo apt-get update -qq
           sudo apt-get install -y ffmpeg espeak python3-pil
       - name: Capture and narrate the application
         run: |

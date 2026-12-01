@@ -1,6 +1,6 @@
 {
   "name": "EventHub",
-  "image": "mcr.microsoft.com/devcontainers/dotnet:1-10.0",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:2-10.0-noble",
   "forwardPorts": [5080],
   "portsAttributes": {"5080": {"label": "EventHub", "onAutoForward": "openPreview"}},
   "postCreateCommand": "dotnet restore EventHub.slnx"

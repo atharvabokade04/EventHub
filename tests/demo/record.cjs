@@ -12,7 +12,7 @@ async function api(path,data,token,method='POST'){
 async function login(email){return (await api('/auth/login',{email,password})).token;}
 async function main(){
   mkdirSync('demo-output',{recursive:true});
-  const browser=await chromium.launch();
+  const browser=await chromium.launch({channel:"chrome"});
   try {
     const admin=await login(process.env.ADMIN_EMAIL);
     async function account(name,email){
