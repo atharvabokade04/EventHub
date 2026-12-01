@@ -78,8 +78,8 @@ jobs:
         run: |
           npm install --no-save playwright@1.56.1
           google-chrome --version
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg espeak python3-pil
+          python3 -m venv /tmp/demo-tools
+          /tmp/demo-tools/bin/pip install pillow imageio-ffmpeg espeakng-loader
       - name: Capture and narrate the application
         run: |
           export JWT_KEY="$(openssl rand -hex 48)"
@@ -92,7 +92,7 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$ASPNETCORE_URLS/health"
           node tests/demo/record.cjs
-          /usr/bin/python3 tests/demo/compose.py
+          /tmp/demo-tools/bin/python tests/demo/compose.py
       - uses: actions/upload-artifact@v4
         with:
           name: EventHub-Walkthrough
