@@ -2,6 +2,10 @@
 
 An individual .NET capstone for XYZ Events Pvt Ltd. EventHub replaces spreadsheet registrations with a searchable event directory, role-specific workspaces, capacity controls, participant notifications and attendance reports.
 
+## Open a working demo
+
+[Launch EventHub in GitHub Codespaces](https://codespaces.new/atharvabokade04/EventHub). In the codespace terminal run `bash scripts/demo.sh` and open the private preview of port 5080. Use the administrator email and private password file shown in that terminal. The walkthrough video is also downloadable as **EventHub-Walkthrough** under a successful Actions run. It shows the actual app running with fictional records.
+
 ## Run locally
 
 Install the .NET 10 SDK. In PowerShell, from the repository root:

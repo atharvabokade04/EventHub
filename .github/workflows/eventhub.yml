@@ -61,3 +61,38 @@ jobs:
         env:
           WEB_URL: ${{ steps.deployweb.outputs.webapp-url }}
         run: curl -fsS --retry 12 --retry-all-errors --retry-delay 5 "${WEB_URL%/}/health"
+  walkthrough:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: eventhub-web
+          path: web
+      - name: Install capture tools
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg espeak python3-pil
+      - name: Capture and narrate the application
+        run: |
+          export JWT_KEY="$(openssl rand -hex 48)"
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export ADMIN_EMAIL=admin@example.test
+          export EVENTHUB_DATA="$RUNNER_TEMP/demo-db"
+          export ASPNETCORE_URLS=http://127.0.0.1:5080
+          (cd web && exec dotnet EventHub.dll) > "$RUNNER_TEMP/demo.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$ASPNETCORE_URLS/health"
+          node tests/demo/record.cjs
+          /usr/bin/python3 tests/demo/compose.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EventHub-Walkthrough
+          path: EventHub-Walkthrough.mp4
