@@ -1,0 +1,32 @@
+name: Record one-minute EventHub demo
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  record:
+    if: github.head_ref == 'demo/one-minute-recording'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install ffmpeg
+      - run: |
+          if ! command -v ffmpeg >/dev/null; then
+            python3 -m venv /tmp/demo-tools
+            /tmp/demo-tools/bin/pip install imageio-ffmpeg
+            mkdir -p "$RUNNER_TEMP/demo-bin"
+            ln -s "$(/tmp/demo-tools/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/demo-bin/ffmpeg"
+            export PATH="$RUNNER_TEMP/demo-bin:$PATH"
+          fi
+          node record-eventhub.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EventHub-Demo
+          path: EventHub-Demo.mp4
+          if-no-files-found: error
