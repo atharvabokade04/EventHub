@@ -1,0 +1,45 @@
+name: Record EventHub walkthrough
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  record:
+    if: github.head_ref == 'demo/one-minute-recording'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install ffmpeg
+      - run: dotnet publish src/EventHub -c Release -o /tmp/eventhub-app
+      - run: |
+          if ! command -v ffmpeg >/dev/null; then
+            python3 -m venv /tmp/demo-tools
+            /tmp/demo-tools/bin/pip install imageio-ffmpeg
+            mkdir -p "$RUNNER_TEMP/demo-bin"
+            ln -s "$(/tmp/demo-tools/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/demo-bin/ffmpeg"
+            export PATH="$RUNNER_TEMP/demo-bin:$PATH"
+          fi
+          export JWT_KEY="$(openssl rand -hex 48)"
+          export ADMIN_EMAIL=admin@example.test
+          export ADMIN_PASSWORD='EventHub-Demo-Admin-82!'
+          export EVENTHUB_DATA="$RUNNER_TEMP/demo-db"
+          export ASPNETCORE_URLS=http://127.0.0.1:5080
+          (cd /tmp/eventhub-app && exec dotnet EventHub.dll) > "$RUNNER_TEMP/demo.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$ASPNETCORE_URLS/health"
+          node record-eventhub.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EventHub-Demo-90s
+          path: EventHub-Demo-90s.mp4
+          if-no-files-found: error
