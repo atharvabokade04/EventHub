@@ -1,30 +1,40 @@
-import {DatabaseSync} from 'node:sqlite';
-import fs from 'node:fs';
-import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {setTimeout as wait} from 'node:timers/promises';
 import {performance} from 'node:perf_hooks';
 import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
-const db=new DatabaseSync(':memory:');
-db.exec(fs.readFileSync('EventHub-demo/drizzle/0000_eventhub.sql','utf8'));
-const env={DB:{
- prepare(query){return {bind(...parameters){
-  const stmt=db.prepare(query);
-  return {first:()=>stmt.get(...parameters)??null,all:()=>({results:stmt.all(...parameters)}),run:()=>({meta:stmt.run(...parameters)})};
- }}},
- async batch(statements){
-  db.exec('BEGIN');
-  try{const results=statements.map(stmt=>stmt.run());db.exec('COMMIT');return results;}
-  catch(e){db.exec('ROLLBACK');throw e;}
- }
-}};
-const worker=(await import('data:text/javascript;base64,'+fs.readFileSync('EventHub-demo/dist/server/index.js','base64'))).default;
-const server=createServer(async (req,res)=>{
- const chunks=[];for await(const data of req)chunks.push(data);
- const result=await worker.fetch(new Request('http://127.0.0.1:5111'+req.url,{method:req.method,headers:req.headers,body:chunks.length?Buffer.concat(chunks):undefined}),env);
- res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));
-}).listen(5111,'127.0.0.1');
+const base='http://127.0.0.1:5080';
+const adminEmail=process.env.ADMIN_EMAIL;
+const adminPassword=process.env.ADMIN_PASSWORD;
+const hostEmail='mira@example.test';
+const candidateEmail='kabir@example.test';
+const password='EventHub-Demo-47!';
+async function api(path,body,token,method='POST'){
+ const response=await fetch(base+'/api'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+ assert(response.ok,path+' returned '+response.status);
+ return response.json();
+}
+const login=(email,password)=>api('/auth/login',{email,password});
+await api('/auth/register',{name:'Mira Shah',email:hostEmail,password});
+await api('/auth/register',{name:'Kabir Singh',email:candidateEmail,password});
+const admin=(await login(adminEmail,adminPassword)).token;
+const mira=(await login(hostEmail,password)).user;
+await api('/admin/users/'+mira.id,{role:'Organiser'},admin,'PUT');
+const host=(await login(hostEmail,password)).token;
+const programmes=[
+ ['Design Systems Workshop','Workshop','Studio 04','Build a shared component library with the product team.',28],
+ ['Engineering Exchange','Conference','Auditorium','Meet the engineers behind the platform and discuss its next release.',80],
+ ['Weekend Coding Sprint','Hackathon','Innovation Lab','Turn a problem statement into a working prototype in an afternoon.',40],
+ ['Community Open Mic','Culture','The Courtyard','An evening of poetry, music and stories from the community.',45],
+ ['AI Project Showcase','Exhibition','Innovation Hall','Try student-built machine learning projects and meet their creators.',65],
+ ['Cloud Deployment Lab','Workshop','Computer Lab A','Take a web app from a Git commit to its first cloud deployment.',25]
+];
+const starts=Math.floor(Date.now()/1000)+14400;
+for(const [day,[title,category,venue,description,capacity]] of programmes.entries()){
+ const id=await api('/manage/events',{title,category,venue,description,capacity,starts:starts+day*86400},host);
+ await api('/manage/events/'+id+'/publish',undefined,host);
+}
 const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox','--hide-scrollbars']});
 const context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:'/tmp/eventhub-recording',size:{width:1440,height:900}},timezoneId:'Asia/Kolkata',locale:'en-IN'});
 const page=await context.newPage();
@@ -48,7 +58,7 @@ try{
   });
  });
  const open=performance.now();
- await page.goto('http://127.0.0.1:5111');
+ await page.goto(base);
  await page.getByRole('heading',{name:'Discover events'}).waitFor();
  const start=performance.now();
  let x=717,y=267;
@@ -70,38 +80,65 @@ try{
   await move(b.x+b.width*.46,b.y+b.height*.56);
   await wait(145);await page.mouse.down();await wait(62);await page.mouse.up();
  }
- async function type(locator,value,delay=65){await click(locator);await page.keyboard.type(value,{delay});}
+ async function type(locator,value){
+  await click(locator);
+  for(const [i,ch] of [...value].entries()){
+   await page.keyboard.type(ch);
+   const delay=[115,158,106,183,130,149,122,205,109,142,161][i%11];
+   await wait(delay+('@.-_!'.includes(ch)?92:0)+(i===8?190:0));
+  }
+ }
  async function at(seconds){await wait(Math.max(0,seconds*1000-(performance.now()-start)));}
- const email='riya.demo@example.test',pass='EventHub-Demo-47!';
+ const email='riya.demo@example.test';
+ const named=name=>page.getByRole('link',{name,exact:true});
  await page.mouse.move(x,y);
- await at(2.8);await click(btn('Register'));
+ await at(2);await click(btn('Sign in'));
+ await click(inDialog('Create account'));
  await type(page.getByLabel('Full name'),'Riya Sharma');
- await type(page.getByLabel('Email address'),email,33);
- await type(page.getByLabel('Password',{exact:true}),pass,38);
- await at(10.7);await click(inDialog('Create account'));
- await at(14);await click(inDialog('Continue to sign in'));
- await type(page.getByLabel('Email address'),email,31);
- await type(page.getByLabel('Password',{exact:true}),pass,39);
- await at(20);await click(inDialog('Sign in'));
+ await type(page.getByLabel('Email address'),email);
+ await type(page.getByLabel('Password',{exact:true}),password);
+ await at(16.7);await click(inDialog('Create account'));
+ await at(20);await click(inDialog('Continue to sign in'));
+ await type(page.getByLabel('Email address'),email);
+ await type(page.getByLabel('Password',{exact:true}),password);
+ await at(30);await click(inDialog('Sign in'));
  await btn('Riya Sharma').waitFor();
- await at(23.5);await type(page.getByRole('searchbox',{name:'Search events'}),'Work',120);
- await at(28);await page.keyboard.press('ControlOrMeta+A');await page.keyboard.press('Backspace');
- await page.keyboard.type('Coding',{delay:95});
+ assert.equal(await named('Admin').count(),0);
+ const participantToken=await page.evaluate(()=>sessionStorage.getItem('session'));
+ const denied=await fetch(base+'/api/admin/users',{headers:{Authorization:'Bearer '+participantToken}});
+ assert.equal(denied.status,403);
+ await at(33.5);await type(page.getByRole('searchbox',{name:'Search events'}),'Coding');
  const card=page.locator('article').filter({has:page.getByRole('heading',{name:'Weekend Coding Sprint'})});
- await card.getByRole('button',{name:'Book a seat'}).waitFor();
- await at(33.3);await click(card.getByRole('button',{name:'Book a seat'}));
+ await at(38);await click(card.getByRole('button',{name:'Book a seat'}));
  await page.getByText(/Registration saved/).waitFor();
- await at(38.7);await click(page.getByRole('link',{name:'My bookings'}));
+ await at(43);await click(named('My bookings'));
  await page.getByText('Confirmed',{exact:true}).waitFor();
- await at(45.2);await click(page.getByRole('link',{name:'Inbox'}));
+ await at(48);await click(named('Inbox'));
  await page.getByText('Confirmed · Weekend Coding Sprint').waitFor();
- await at(50.8);await click(page.getByRole('link',{name:'Discover'}));
- await at(54);await move(1020,740);await page.mouse.wheel(0,375);
- await at(57.5);await page.mouse.wheel(0,-145);
- await at(63.5);
+ await at(52.5);await click(btn('Riya Sharma'));
+ await click(inDialog('Sign out'));
+ await at(55.5);await click(btn('Sign in'));
+ await type(page.getByLabel('Email address'),adminEmail);
+ await type(page.getByLabel('Password',{exact:true}),adminPassword);
+ await at(66.8);await click(inDialog('Sign in'));
+ await named('Admin').waitFor();
+ await at(70.8);await click(named('Admin'));
+ const candidate=page.locator('.panel.row').filter({hasText:'Kabir Singh'});
+ await candidate.getByText('Participant',{exact:true}).waitFor();
+ await at(75.8);await click(candidate.getByRole('button',{name:'Change role'}));
+ const role=page.getByLabel('New role');
+ await click(role);
+ await page.keyboard.press('ArrowDown');
+ await wait(480);await page.keyboard.press('Enter');
+ await at(81.5);await click(inDialog('Update role'));
+ await candidate.getByText('Organiser',{exact:true}).waitFor();
+ const promoted=await login(candidateEmail,password);
+ assert.equal(promoted.user.role,'Organiser');
+ await at(85);await move(1184,394);
+ await at(93.5);
  await context.close();
  const raw=await video.path();
  const clipStart=Math.max(0,(start-open)/1000);
- execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',String(clipStart),'-i',raw,'-t','60','-an','-c:v','libx264','-crf','18','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart','EventHub-Demo.mp4'],{stdio:'inherit'});
- console.log('Recorded actual registration, sign-in, search, booking, confirmation and inbox.');
-}finally{await browser.close();server.close();}
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',String(clipStart),'-i',raw,'-t','90','-an','-c:v','libx264','-crf','18','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart','EventHub-Demo-90s.mp4'],{stdio:'inherit'});
+ console.log('Recorded actual registration, sign-in, search, booking, and Admin role management with a verified Participant 403.');
+}finally{await browser.close();}
